@@ -130,16 +130,47 @@ python scripts/train_combat.py \
     --output-dir output/combat_ppo
 ```
 
-Key flags:
+For short, comparable experiments:
+
+```bash
+.venv/bin/python scripts/train_combat.py --preset iterate --run-name experiment-a
+```
+
+The iteration preset runs 500,000 transitions, logs each rollout, and evaluates
+15 fixed seeded fights every 65,536 total transitions. Explicit flags override
+the preset. PPO rounds training up to a complete rollout. Each experiment gets
+a unique folder under `output/combat_ppo/experiments/` containing its configuration,
+best and final models, and evaluation history. All curves go into the shared
+`output/combat_ppo/tb_logs/` directory so the existing TensorBoard can compare them.
+
+Evaluation uses deterministic actions and the same fight seeds on every check.
+`eval/win_rate` counts actual victories (timeouts count as failures), alongside
+`eval/mean_reward` and `eval/mean_ep_length`. These fights guide experiment selection;
+use a different `--eval-seed` for a separate validation run. The reward formula is
+unchanged by the preset.
+
+Key flags (baseline defaults):
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--total-timesteps` | 500,000 | Total environment steps |
-| `--n-envs` | 4 | Parallel environments (use CPU cores) |
+| `--total-timesteps` | 30,000,000 | Total environment transitions |
+| `--n-envs` | 16 | Parallel environments |
 | `--lr` | 3e-4 | Learning rate |
-| `--batch-size` | 256 | Minibatch size |
-| `--n-steps` | 2048 | Steps per rollout per env |
-| `--output-dir` | output/combat_ppo | Where to save models and logs |
+| `--batch-size` | 4096 | Minibatch size |
+| `--n-steps` | 1024 | Steps per rollout per environment |
+| `--eval-freq` | 262144 | Total transitions between evaluations; rounded up to a vector step |
+| `--eval-episodes` | 15 | Fights per periodic evaluation |
+| `--log-interval` | 10 | Rollouts between training log writes |
+| `--seed` | 0 | Training seed |
+| `--eval-seed` | 10000 | First evaluation fight seed |
+| `--torch-threads` | PyTorch default | CPU threads; benchmark with 1, 2, or 4 |
+| `--final-eval-episodes` | 100 | Fights in final evaluation |
+| `--output-dir` | output/combat_ppo | Output root |
+| `--tensorboard-logdir` | Output's tb_logs | Optional shared chart directory |
+
+To compare throughput, run short experiments with different `--n-envs` and
+`--torch-threads`, keeping other settings fixed. Compare `time/fps` after startup;
+changing the environment count also changes rollout size and learning behavior.
 
 ### Train a Full-Run Agent
 
@@ -355,3 +386,16 @@ This project is for research and educational purposes. Slay the Spire 2 is the p
 - [CommunicationMod](https://github.com/ForgottenArbiter/CommunicationMod) -- STS1 game bridge protocol design
 - [BaseLib-StS2](https://github.com/Alchyr/BaseLib-StS2) -- STS2 mod framework
 - [Stable Baselines 3](https://github.com/DLR-RM/stable-baselines3) -- RL training framework
+
+To compare an experiment's best and final checkpoints with its seeded untrained
+initialization on 200 fresh fights:
+
+```bash
+.venv/bin/python scripts/compare_combat_policies.py \
+  output/combat_ppo/experiments/<experiment-folder> --seed 20000
+```
+
+This writes `held_out_evaluation.json` with win rate, reward, and fight length.
+Use the same seed range across configurations for paired comparisons. Once these
+results influence experiment selection, reserve another fresh seed range for
+final validation.
