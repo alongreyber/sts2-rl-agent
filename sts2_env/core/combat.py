@@ -2270,9 +2270,9 @@ class CombatState:
             state.stars += amount
             owner.gain_stars(amount)
             self._stars_gained_this_turn.append((owner, amount))
-            for power in owner.powers.values():
+            for power in list(owner.powers.values()):
                 power.on_stars_gained(owner, amount, self)
-            for relic in self.relics_for_creature(owner):
+            for relic in list(self.relics_for_creature(owner)):
                 relic.on_stars_gained(owner, amount, self)
 
     def spend_stars(self, owner: Creature, amount: int) -> int:
@@ -2283,9 +2283,9 @@ class CombatState:
         if spent <= 0:
             return 0
         state.stars = max(0, state.stars - spent)
-        for power in owner.powers.values():
+        for power in list(owner.powers.values()):
             power.on_stars_spent(owner, spent, self)
-        for relic in self.relics_for_creature(owner):
+        for relic in list(self.relics_for_creature(owner)):
             relic.on_stars_spent(owner, spent, self)
         return spent
 

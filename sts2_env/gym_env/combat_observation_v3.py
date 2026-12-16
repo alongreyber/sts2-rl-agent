@@ -149,13 +149,13 @@ def simulator_packet(combat):
         block=a.block,alive=a.is_alive,powers=[{'id':p.name,'amount':v.amount} for p,v in a.powers.items()]) for a in combat.allies]
     history = {}
     for suffix,cards in (('turn',combat._played_cards_this_turn),('combat',combat._played_cards_combat)):
-        cards = [c for c in cards if c.owner is combat.player]
+        cards = [c for c in cards if getattr(c, "owner", combat.player) is combat.player]
         history['plays_'+suffix] = len(cards)
         for kind in ('attacks','skills','powers'):
             history[kind+'_'+suffix] = sum(c.card_type.name=={'attacks':'ATTACK','skills':'SKILL','powers':'POWER'}[kind] for c in cards)
     history.update(draws_turn=sum(owner is combat.player for owner,_,_ in combat._draw_events_this_turn),
-        discards_turn=sum(c.owner is combat.player for c in combat._discard_events_this_turn),
-        exhausts_turn=sum(c.owner is combat.player for c in combat._exhaust_events_this_turn),
+        discards_turn=sum(getattr(c, "owner", combat.player) is combat.player for c in combat._discard_events_this_turn),
+        exhausts_turn=sum(getattr(c, "owner", combat.player) is combat.player for c in combat._exhaust_events_this_turn),
         energy_spent_turn=combat._energy_spent_this_turn.get(combat.player,0),
         plays_last_turn=combat.count_cards_played_last_round(combat.player))
     packet['history'] = history

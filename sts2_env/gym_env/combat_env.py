@@ -53,6 +53,7 @@ class STS2CombatEnv(gymnasium.Env):
         render_mode: str | None = None,
         character_id: str = "Ironclad",
         observation_version: int = 1,
+        max_steps: int = 2000,
     ):
         super().__init__()
         if observation_version not in (1,2,3):raise ValueError('Unknown observation version')
@@ -71,6 +72,10 @@ class STS2CombatEnv(gymnasium.Env):
         self.encounter_pool = encounter_pool or ALL_ACT1_ENCOUNTERS
         self.player_hp = player_hp
         self.player_max_hp = player_max_hp
+        if max_steps <= 0:
+            raise ValueError("max_steps must be positive")
+        self.max_steps = max_steps
+        self._episode_steps = 0
         self.max_turns = max_turns
         self.render_mode = render_mode
 
@@ -82,6 +87,7 @@ class STS2CombatEnv(gymnasium.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         self._episode_ended = False
+        self._episode_steps = 0
         reset_instance_counter()
 
         rng_seed = int(self.np_random.integers(0, INT_MAX_EXCLUSIVE))
@@ -105,6 +111,7 @@ class STS2CombatEnv(gymnasium.Env):
         encounter_setup = self.encounter_pool[encounter_idx]
         encounter_setup(self.combat, rng)
 
+
         # Start combat
         self.combat.start_combat()
 
@@ -119,13 +126,14 @@ class STS2CombatEnv(gymnasium.Env):
                 "call reset() before stepping again."
             )
         assert self.combat is not None, "Must call reset() first"
-        prev_creatures = self.combat.all_creatures
-        prev_hp = self.combat.player.current_hp
         if self.combat.pending_choice is not None:
             if action == ACTION_END_TURN:
                 self.combat.resolve_pending_choice(None)
             else:
-                self.combat.resolve_pending_choice(action - 1)
+                choice = self.combat.pending_choice
+                index = action - 1
+                if not choice.is_multi or index not in choice.selected_indices:
+                    self.combat.resolve_pending_choice(index)
         else:
             if action == ACTION_END_TURN:
                 self.combat.end_player_turn()
@@ -143,12 +151,18 @@ class STS2CombatEnv(gymnasium.Env):
                 if not success:
                     logger.debug("Ignored invalid card action %d", action)
 
+        self._episode_steps += 1
         obs = self._encode(self.combat)
-        reward = compute_reward(self.combat, prev_hp, self.combat.player.current_hp, prev_creatures, self.combat.all_creatures)
+        reward = compute_reward(self.combat)
         terminated = self.combat.is_over
         # Gymnasium TimeLimit convention: truncation is reported through
         # ``truncated`` only, keeping it mutually exclusive with ``terminated``.
-        truncated = not terminated and self.combat.turn_count > self.max_turns
+        truncated = not terminated and (
+            self.combat.turn_count > self.max_turns
+            or self._episode_steps >= self.max_steps
+        )
+        if truncated:
+            reward = -1.0
         if terminated or truncated:
             # Freeze the episode: the combat above stops advancing here (this
             # final observation is returned as-is) and any later step() call
@@ -156,6 +170,8 @@ class STS2CombatEnv(gymnasium.Env):
             self._episode_ended = True
         info = {"action_mask": get_action_mask(self.combat)}
 
+        if truncated:
+            info["truncation_reason"] = ("step_limit" if self._episode_steps >= self.max_steps else "turn_limit")
         return obs, reward, terminated, truncated, info
 
     def action_masks(self) -> np.ndarray:

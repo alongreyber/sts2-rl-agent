@@ -72,7 +72,9 @@ def get_action_mask(combat: CombatState, owner: Creature | None = None) -> np.nd
             mask[ACTION_END_TURN] = 1
         for i in range(min(combat.pending_choice.num_options, ACTION_SPACE_SIZE - 1)):
             if combat.pending_choice.is_multi:
-                if combat.pending_choice.can_toggle(i):
+                # Agent choices are monotonic: selected cards cannot be deselected.
+                if (i not in combat.pending_choice.selected_indices
+                        and combat.pending_choice.can_toggle(i)):
                     mask[1 + i] = 1
             else:
                 mask[1 + i] = 1

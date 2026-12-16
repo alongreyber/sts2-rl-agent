@@ -76,11 +76,17 @@ def train(args):
         start_method="spawn"
     )
 
+    policy_kwargs = {}
+    if args.card_embeddings:
+        from sts2_env.gym_env.card_embedding_policy import CardEmbeddingExtractor
+        policy_kwargs["features_extractor_class"] = CardEmbeddingExtractor
+
     # Create model
     model = MaskablePPO(
         "MlpPolicy",
         train_env,
         seed=args.seed,
+        policy_kwargs=policy_kwargs,
         learning_rate=args.lr,
         n_steps=args.n_steps,
         batch_size=args.batch_size,
@@ -156,6 +162,7 @@ def evaluate(model, n_episodes: int = 100, seed: int = 10000):
     rewards, lengths, wins = [], [], 0
     try:
         for ep in range(n_episodes):
+            print(f"Evaluation fight {ep + 1}/{n_episodes}, seed {seed + ep}", flush=True)
             obs, _ = env.reset(seed=seed + ep)
             total, length = 0.0, 0
             while True:
@@ -166,6 +173,7 @@ def evaluate(model, n_episodes: int = 100, seed: int = 10000):
                 if terminated or truncated:
                     wins += int(terminated and env.combat.player_won)
                     break
+            print(f"  {length} actions, reward {total:.3f}, truncated={truncated}", flush=True)
             rewards.append(total)
             lengths.append(length)
     finally:
@@ -210,10 +218,13 @@ def parse_args(argv=None):
     parser.add_argument("--torch-threads", type=int)
     parser.add_argument("--tensorboard-logdir", help="Shared directory for comparing runs")
     parser.add_argument("--run-name", help="Experiment label; creates a unique output subdirectory")
+    parser.add_argument("--card-embeddings", action="store_true")
     preliminary, _ = parser.parse_known_args(argv)
     if preliminary.preset == "iterate":
         parser.set_defaults(total_timesteps=500_000, eval_freq=65_536, log_interval=1)
     args = parser.parse_args(argv)
+    if args.card_embeddings and args.observation_version != 3:
+        parser.error("--card-embeddings requires --observation-version 3")
     for name in ("total_timesteps", "n_envs", "batch_size", "n_steps", "n_epochs",
                  "eval_freq", "eval_episodes", "final_eval_episodes", "log_interval"):
         if getattr(args, name) <= 0:

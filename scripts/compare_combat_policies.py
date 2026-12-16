@@ -25,10 +25,14 @@ def main():
     results = {'episodes': args.episodes, 'first_seed': args.seed, 'policies': {}}
     env = STS2CombatEnv(observation_version=config['observation_version'])
     try:
+        policy_kwargs = {}
+        if config.get("card_embeddings", False):
+            from sts2_env.gym_env.card_embedding_policy import CardEmbeddingExtractor
+            policy_kwargs["features_extractor_class"] = CardEmbeddingExtractor
         untrained = MaskablePPO('MlpPolicy', env, seed=config['seed'],
                                 n_steps=config['n_steps'], batch_size=config['batch_size'],
                                 learning_rate=config['lr'], n_epochs=config['n_epochs'],
-                                gamma=config['gamma'], ent_coef=config['ent_coef'], device='cpu')
+                                gamma=config['gamma'], ent_coef=config['ent_coef'], policy_kwargs=policy_kwargs, device='cpu')
         for label, model in [('untrained', untrained),
                              ('best', MaskablePPO.load(args.experiment / 'best_model', device='cpu')),
                              ('final', MaskablePPO.load(args.experiment / 'final_model', device='cpu'))]:

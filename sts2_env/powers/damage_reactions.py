@@ -68,12 +68,20 @@ class ThornsPower(PowerInstance):
 
         card_source = getattr(combat, "active_card_source", None)
         if target is owner and dealer is not None and (props.is_powered_attack() or is_omnislice(card_source)):
-            combat.deal_damage(
-                dealer=owner,
-                target=dealer,
-                amount=self.amount,
-                props=ValueProp.UNPOWERED | ValueProp.SKIP_HURT_ANIM,
-            )
+            # Retaliation has no card source (CreatureCmd.Damage passes null).
+            # Otherwise Omnislice's source leaks into retaliation and opposing
+            # Thorns powers recursively retaliate against each other forever.
+            previous_source = combat._active_card_source
+            combat._active_card_source = None
+            try:
+                combat.deal_damage(
+                    dealer=owner,
+                    target=dealer,
+                    amount=self.amount,
+                    props=ValueProp.UNPOWERED | ValueProp.SKIP_HURT_ANIM,
+                )
+            finally:
+                combat._active_card_source = previous_source
 
 
 # ---------------------------------------------------------------------------

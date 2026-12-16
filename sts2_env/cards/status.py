@@ -1268,7 +1268,7 @@ def sovereign_blade_target_type(card: CardInstance, owner: Creature, target_type
 
 
 def is_sovereign_blade(card: CardInstance) -> bool:
-    return card.card_id == CardId.SOVEREIGN_BLADE
+    return card is not None and card.card_id == CardId.SOVEREIGN_BLADE
 
 
 def is_forgeable_sovereign_blade(card: CardInstance) -> bool:
